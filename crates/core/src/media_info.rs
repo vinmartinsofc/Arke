@@ -15,6 +15,9 @@ pub struct MediaDetails {
     pub duration_ms: Option<u64>,
     /// Bits per second: a video's total bitrate, an audio file's encoding bitrate.
     pub bitrate: Option<u32>,
+    /// Track number in an audio file's metadata.
+    #[serde(default)]
+    pub track_number: Option<u32>,
 }
 
 impl MediaDetails {
@@ -27,7 +30,19 @@ impl MediaDetails {
             height: known(height).filter(|_| width > 0),
             duration_ms: (duration_100ns > 0).then_some(duration_100ns / 10_000),
             bitrate: known(bitrate),
+            track_number: None,
         }
+    }
+
+    /// Adds the media track number, treating zero as unknown.
+    #[must_use]
+    pub const fn with_track_number(mut self, track_number: u32) -> Self {
+        self.track_number = if track_number > 0 {
+            Some(track_number)
+        } else {
+            None
+        };
+        self
     }
 
     /// Nothing is known.
@@ -36,6 +51,7 @@ impl MediaDetails {
             && self.height.is_none()
             && self.duration_ms.is_none()
             && self.bitrate.is_none()
+            && self.track_number.is_none()
     }
 
     /// Width and height, when both are known.
@@ -99,5 +115,17 @@ mod tests {
         assert_eq!(format_bitrate(320_499), "320 kbps");
         assert_eq!(format_bitrate(4_500_000), "4,500 kbps");
         assert_eq!(format_bitrate(1_411_200), "1,411 kbps");
+    }
+
+    #[test]
+    fn zero_track_numbers_are_unknown() {
+        assert_eq!(
+            MediaDetails::default().with_track_number(0).track_number,
+            None
+        );
+        assert_eq!(
+            MediaDetails::default().with_track_number(7).track_number,
+            Some(7)
+        );
     }
 }

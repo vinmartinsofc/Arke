@@ -31,7 +31,7 @@ fn panel_w() -> gpui::Pixels {
 
 /// The columns offered, in the order of the Files app's menu and then the extra ones. Link target
 /// has nothing to sort by (see `Col::sort_column`).
-pub(super) const SORT_COLUMNS: [SortColumn; 8] = [
+pub(super) const SORT_COLUMNS: [SortColumn; 9] = [
     SortColumn::Name,
     SortColumn::Modified,
     SortColumn::Type,
@@ -40,6 +40,7 @@ pub(super) const SORT_COLUMNS: [SortColumn; 8] = [
     SortColumn::Extension,
     SortColumn::Attributes,
     SortColumn::Dimensions,
+    SortColumn::TrackNumber,
 ];
 
 /// The column's name, as its Details header shows it.
@@ -53,6 +54,7 @@ pub(super) fn column_label(column: SortColumn) -> Cow<'static, str> {
         SortColumn::Extension => t!("col.extension"),
         SortColumn::Attributes => t!("col.attributes"),
         SortColumn::Dimensions => t!("col.dimensions"),
+        SortColumn::TrackNumber => t!("col.track_number"),
     }
 }
 
@@ -67,6 +69,7 @@ const fn column_key(column: SortColumn) -> &'static str {
         SortColumn::Extension => "extension",
         SortColumn::Attributes => "attributes",
         SortColumn::Dimensions => "dimensions",
+        SortColumn::TrackNumber => "track-number",
     }
 }
 

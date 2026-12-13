@@ -260,6 +260,7 @@ impl Explorer {
         self.sync_parent_column();
         self.sync_link_targets();
         self.sync_dimensions(cx);
+        self.sync_track_numbers(cx);
         self.sync_folder_sizes(cx);
         self.sync_status_total();
         self.sync_cloud_states(window, cx);

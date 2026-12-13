@@ -1840,6 +1840,17 @@ col.dimensions:
   ru: "Размеры"
   fr: "Dimensions"
   ko: "치수"
+col.track_number:
+  en: "Track #"
+  zh-TW: 曲目編號
+  zh-CN: 曲目编号
+  de: Titelnummer
+  es: N.º de pista
+  pt-BR: "Faixa #"
+  ja: トラック番号
+  ru: "Номер дорожки"
+  fr: "N° de piste"
+  ko: 트랙 번호
 col.sort_hint:
   en: "Shift+click to also sort by this"
   zh-TW: "Shift+按一下：同時依此排序"

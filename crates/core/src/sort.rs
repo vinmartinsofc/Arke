@@ -29,6 +29,8 @@ pub enum SortColumn {
     /// Pixel count (width times height) of pictures, which the caller reads from their headers
     /// ([`SortSpec::sorted_with_extras`]); anything else counts as 0.
     Dimensions,
+    /// Audio track number, which the caller reads from media metadata; unknown counts as 0.
+    TrackNumber,
 }
 
 impl SortColumn {
@@ -38,7 +40,7 @@ impl SortColumn {
     pub const fn starts_ascending(self) -> bool {
         matches!(
             self,
-            Self::Name | Self::Type | Self::Extension | Self::Attributes
+            Self::Name | Self::Type | Self::Extension | Self::Attributes | Self::TrackNumber
         )
     }
 }
@@ -296,7 +298,7 @@ impl SortSpec {
 
     /// [`Self::compare`] with type texts frozen in `types`.
     pub fn compare_with(&self, a: &Entry, b: &Entry, types: &TypeKeys) -> Ordering {
-        self.compare_sized(a, b, (a.size, b.size), (0, 0), types)
+        self.compare_sized(a, b, (a.size, b.size), (0, 0), (0, 0), types)
     }
 
     /// Like `compare`, but the caller supplies sizes (folder sizes are computed separately, not in
@@ -307,6 +309,7 @@ impl SortSpec {
         b: &Entry,
         sizes: (u64, u64),
         pixels: (u64, u64),
+        tracks: (u32, u32),
         types: &TypeKeys,
     ) -> Ordering {
         if let Some(days) = self.date_sections() {
@@ -337,12 +340,12 @@ impl SortSpec {
                 _ => {}
             }
         }
-        let ord = column_cmp(self.column, a, b, (sizes, pixels), types);
+        let ord = column_cmp(self.column, a, b, (sizes, pixels, tracks), types);
         if ord != Ordering::Equal {
             return if self.ascending { ord } else { ord.reverse() };
         }
         for key in self.then.iter().flatten() {
-            let ord = column_cmp(key.column, a, b, (sizes, pixels), types);
+            let ord = column_cmp(key.column, a, b, (sizes, pixels, tracks), types);
             if ord != Ordering::Equal {
                 return if key.ascending { ord } else { ord.reverse() };
             }
@@ -427,12 +430,13 @@ impl SortSpec {
         entries: &[Entry],
         dir_sizes: &HashMap<Arc<str>, u64>,
     ) -> Vec<Entry> {
-        self.sorted_with_extras(entries, Some(dir_sizes), None)
+        self.sorted_with_extras(entries, Some(dir_sizes), None, None)
     }
 
     /// Returns a sorted copy with the values `Entry` doesn't hold: folder sizes (`dir_sizes`: name
-    /// to bytes) for a size sort, and pixel counts (`pixels`: name to width times height) for a
-    /// Dimensions sort. A name missing from the map counts as 0 (for sizes, only folders look
+    /// to bytes) for a size sort, pixel counts (`pixels`: name to width times height) for a
+    /// Dimensions sort, and audio track numbers (`track_numbers`: name to track number) for a
+    /// TrackNumber sort. A name missing from a map counts as 0 (for sizes, only folders look
     /// there). Otherwise same as `sort`.
     #[must_use]
     pub fn sorted_with_extras(
@@ -440,16 +444,18 @@ impl SortSpec {
         entries: &[Entry],
         dir_sizes: Option<&HashMap<Arc<str>, u64>>,
         pixels: Option<&HashMap<Arc<str>, u64>>,
+        track_numbers: Option<&HashMap<Arc<str>, u32>>,
     ) -> Vec<Entry> {
         let by_size = dir_sizes.filter(|_| self.uses(SortColumn::Size));
         let by_pixels = pixels.filter(|_| self.uses(SortColumn::Dimensions));
-        if by_size.is_none() && by_pixels.is_none() {
+        let by_track = track_numbers.filter(|_| self.uses(SortColumn::TrackNumber));
+        if by_size.is_none() && by_pixels.is_none() && by_track.is_none() {
             let mut v = entries.to_vec();
             self.sort(&mut v);
             return v;
         }
         // Look values up once up front instead of in every comparison.
-        let mut keyed: Vec<((u64, u64), &Entry)> = entries
+        let mut keyed: Vec<((u64, u64, u32), &Entry)> = entries
             .iter()
             .map(|e| {
                 let size = match by_size {
@@ -457,12 +463,20 @@ impl SortSpec {
                     _ => e.size,
                 };
                 let px = by_pixels.map_or(0, |p| p.get(&e.name).copied().unwrap_or(0));
-                ((size, px), e)
+                let track = by_track.map_or(0, |p| p.get(&e.name).copied().unwrap_or(0));
+                ((size, px, track), e)
             })
             .collect();
         let types = TypeKeys::for_entries(self, entries);
         keyed.sort_unstable_by(|a, b| {
-            self.compare_sized(a.1, b.1, (a.0.0, b.0.0), (a.0.1, b.0.1), &types)
+            self.compare_sized(
+                a.1,
+                b.1,
+                (a.0.0, b.0.0),
+                (a.0.1, b.0.1),
+                (a.0.2, b.0.2),
+                &types,
+            )
         });
         keyed.into_iter().map(|(_, e)| e.clone()).collect()
     }
@@ -478,7 +492,11 @@ fn column_cmp(
     column: SortColumn,
     a: &Entry,
     b: &Entry,
-    ((size_a, size_b), (pixels_a, pixels_b)): ((u64, u64), (u64, u64)),
+    ((size_a, size_b), (pixels_a, pixels_b), (track_a, track_b)): (
+        (u64, u64),
+        (u64, u64),
+        (u32, u32),
+    ),
     types: &TypeKeys,
 ) -> Ordering {
     match column {
@@ -491,6 +509,7 @@ fn column_cmp(
         SortColumn::Created => a.created.cmp(&b.created),
         SortColumn::Attributes => a.attribute_letters().cmp(b.attribute_letters()),
         SortColumn::Dimensions => pixels_a.cmp(&pixels_b),
+        SortColumn::TrackNumber => track_a.cmp(&track_b),
     }
 }
 
@@ -1163,7 +1182,7 @@ mod tests {
         .into_iter()
         .collect();
         let names = |spec: SortSpec| -> Vec<String> {
-            spec.sorted_with_extras(&entries, None, Some(&pixels))
+            spec.sorted_with_extras(&entries, None, Some(&pixels), None)
                 .iter()
                 .map(|e| e.name.to_string())
                 .collect()
@@ -1175,15 +1194,47 @@ mod tests {
         assert!(!SortColumn::Dimensions.starts_ascending(), "largest first");
         // Without pixel counts everything ties and the name decides.
         let plain = SortSpec::by(SortColumn::Dimensions, true, false)
-            .sorted_with_extras(&entries, None, None);
+            .sorted_with_extras(&entries, None, None, None);
         let plain: Vec<_> = plain.iter().map(|e| e.name.to_string()).collect();
         assert_eq!(plain, ["a.png", "b.png", "c.png", "d.txt"]);
         // Size next to it still uses file sizes.
         let both = SortSpec::by(SortColumn::Size, true, false)
             .shift_toggled(SortColumn::Dimensions)
-            .sorted_with_extras(&entries, None, Some(&pixels));
+            .sorted_with_extras(&entries, None, Some(&pixels), None);
         let both: Vec<_> = both.iter().map(|e| e.name.to_string()).collect();
         assert_eq!(both, ["d.txt", "b.png", "c.png", "a.png"]);
+    }
+
+    #[test]
+    fn track_numbers_sort_numerically_and_compose_with_other_keys() {
+        let entries = vec![
+            Entry::new("track10.mp3", EntryKind::File, 10, None, 0),
+            Entry::new("track2.mp3", EntryKind::File, 10, None, 0),
+            Entry::new("track1.mp3", EntryKind::File, 10, None, 0),
+            Entry::new("unknown.mp3", EntryKind::File, 10, None, 0),
+        ];
+        let tracks: HashMap<Arc<str>, u32> = [
+            ("track10.mp3".into(), 10),
+            ("track2.mp3".into(), 2),
+            ("track1.mp3".into(), 1),
+        ]
+        .into_iter()
+        .collect();
+        let names = |spec: SortSpec| -> Vec<String> {
+            spec.sorted_with_extras(&entries, None, None, Some(&tracks))
+                .iter()
+                .map(|e| e.name.to_string())
+                .collect()
+        };
+        assert_eq!(
+            names(SortSpec::by(SortColumn::TrackNumber, true, false)),
+            ["unknown.mp3", "track1.mp3", "track2.mp3", "track10.mp3"]
+        );
+        assert_eq!(
+            names(SortSpec::by(SortColumn::TrackNumber, false, false)),
+            ["track10.mp3", "track2.mp3", "track1.mp3", "unknown.mp3"]
+        );
+        assert!(SortColumn::TrackNumber.starts_ascending());
     }
 
     #[test]

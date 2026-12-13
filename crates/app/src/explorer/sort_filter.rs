@@ -29,15 +29,21 @@ const INLINE_SORT_MAX: usize = 1_000;
 struct SortExtras {
     dir_sizes: Option<Arc<std::collections::HashMap<Arc<str>, u64>>>,
     pixels: Option<std::collections::HashMap<Arc<str>, u64>>,
+    track_numbers: Option<std::collections::HashMap<Arc<str>, u32>>,
 }
 
 /// Returns a sorted copy. When sorting by size, `extras` supplies folder sizes; by Dimensions,
 /// pixel counts.
 fn sort_entries(entries: &[Entry], spec: SortSpec, extras: &SortExtras) -> Vec<Entry> {
-    if extras.dir_sizes.is_none() && extras.pixels.is_none() {
+    if extras.dir_sizes.is_none() && extras.pixels.is_none() && extras.track_numbers.is_none() {
         return resort(entries, spec);
     }
-    spec.sorted_with_extras(entries, extras.dir_sizes.as_deref(), extras.pixels.as_ref())
+    spec.sorted_with_extras(
+        entries,
+        extras.dir_sizes.as_deref(),
+        extras.pixels.as_ref(),
+        extras.track_numbers.as_ref(),
+    )
 }
 
 impl Explorer {
@@ -110,6 +116,19 @@ impl Explorer {
             .pixels
             .filter(|o| (o.0, o.1) == (model.generation, model.version))
             .map(|o| o.2);
+        let want_tracks = self
+            .sort
+            .uses(SortColumn::TrackNumber)
+            .then(|| {
+                self.track_numbers
+                    .sort_revision(model.generation, model.version)
+            })
+            .flatten();
+        let have_tracks = self
+            .resort
+            .tracks
+            .filter(|o| (o.0, o.1) == (model.generation, model.version))
+            .map(|o| o.2);
         let list_sort = self.list_sort();
         let key = (
             model.generation,
@@ -118,6 +137,7 @@ impl Explorer {
             want,
             want_type,
             want_pixels,
+            want_tracks,
         );
         // Column and direction already match; only folder sizes (or type names, or picture sizes)
         // are out of date.
@@ -125,6 +145,7 @@ impl Explorer {
         if (only_sizes
             && have == want
             && have_pixels == want_pixels
+            && have_tracks == want_tracks
             && self.resort.type_names == want_type)
             || self.resort.inflight == Some(key)
         {
@@ -151,8 +172,9 @@ impl Explorer {
         let extras = SortExtras {
             dir_sizes: want.map(|_| self.folder_sizes.snapshot()),
             pixels: want_pixels.map(|_| self.dimensions.pixel_counts()),
+            track_numbers: want_tracks.map(|_| self.track_numbers.numbers()),
         };
-        let revs = (want, want_type, want_pixels);
+        let revs = (want, want_type, want_pixels, want_tracks);
         let (generation, version) = (model.generation, model.version);
         if only_sizes && model.entries.len() <= INLINE_SORT_MAX {
             // Small lists sort inline (under 1 ms) so a refresh doesn't briefly show name order.
@@ -193,7 +215,12 @@ impl Explorer {
         &mut self,
         sorted: Vec<Entry>,
         spec: SortSpec,
-        (sizes_rev, type_rev, pixels_rev): (Option<u64>, Option<u32>, Option<u64>),
+        (sizes_rev, type_rev, pixels_rev, tracks_rev): (
+            Option<u64>,
+            Option<u32>,
+            Option<u64>,
+            Option<u64>,
+        ),
         cx: &mut Context<Self>,
     ) {
         let Some(model) = self.model.as_mut() else {
@@ -203,9 +230,13 @@ impl Explorer {
         self.resort.type_names = type_rev;
         self.resort.sizes = sizes_rev.map(|rev| (model.generation, model.version, rev));
         self.resort.pixels = pixels_rev.map(|rev| (model.generation, model.version, rev));
+        self.resort.tracks = tracks_rev.map(|rev| (model.generation, model.version, rev));
         if pixels_rev.is_some() {
             // Same pictures, a new version of the listing: their sizes are all still known.
             self.dimensions.ordered(model.generation, model.version);
+        }
+        if tracks_rev.is_some() {
+            self.track_numbers.ordered(model.generation, model.version);
         }
         self.ensure_filtered(cx);
         self.resolve_cursor();

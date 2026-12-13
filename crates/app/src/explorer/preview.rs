@@ -73,6 +73,14 @@ mod select;
 mod text;
 mod video;
 mod zoom;
+
+pub(super) fn media_details_for_entry(
+    shell: &dyn crate::shell::Shell,
+    path: &std::path::Path,
+    entry: &Entry,
+) -> Option<arke_core::media_info::MediaDetails> {
+    load::media_details_of(shell, path, entry)
+}
 use crate::splitter::{DragEnd, Splitter};
 use crate::theme;
 pub(super) use pane::preview_frame;

@@ -11,8 +11,9 @@ use arke_core::media_info::MediaDetails;
 use arke_core::wide;
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Storage::EnhancedStorage::{
-    PKEY_Audio_EncodingBitrate, PKEY_Media_Duration, PKEY_Video_EncodingBitrate,
-    PKEY_Video_FrameHeight, PKEY_Video_FrameWidth, PKEY_Video_TotalBitrate,
+    PKEY_Audio_EncodingBitrate, PKEY_Media_Duration, PKEY_Music_TrackNumber,
+    PKEY_Video_EncodingBitrate, PKEY_Video_FrameHeight, PKEY_Video_FrameWidth,
+    PKEY_Video_TotalBitrate,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::UI::Shell::PropertiesSystem::{
@@ -57,7 +58,8 @@ pub fn media_details(path: &Path) -> Option<MediaDetails> {
         small(PKEY_Video_FrameHeight),
         duration,
         bitrate,
-    );
+    )
+    .with_track_number(small(PKEY_Music_TrackNumber));
     (!details.is_empty()).then_some(details)
 }
 

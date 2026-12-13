@@ -78,6 +78,7 @@ fn the_sort_flyout_sorts_the_list(cx: &mut TestAppContext) {
         "sort-by-created",
         "sort-by-extension",
         "sort-by-attributes",
+        "sort-by-track-number",
         "sort-ascending",
         "sort-descending",
     ] {
@@ -192,6 +193,7 @@ fn the_background_menu_sorts_the_list(cx: &mut TestAppContext) {
                 t!("col.extension").into_owned(),
                 t!("col.attributes").into_owned(),
                 t!("col.dimensions").into_owned(),
+                t!("col.track_number").into_owned(),
                 "—".to_owned(),
                 t!("settings.ascending").into_owned(),
                 t!("settings.descending").into_owned(),

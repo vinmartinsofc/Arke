@@ -611,6 +611,49 @@ fn dimensions_column_sorts_by_pixel_count(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui::test]
+fn track_number_column_reads_and_sorts_audio_metadata(cx: &mut TestAppContext) {
+    let dir = r"C:\tracks574";
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        dir,
+        vec![
+            file("track-10.mp3", 100),
+            file("track-2.mp3", 100),
+            file("track-1.mp3", 100),
+            file("track-unknown.mp3", 100),
+            file("notes.txt", 100),
+        ],
+    );
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), dir);
+    wait_until(cx, &view, "load", loaded(dir));
+    assert!(
+        view.update(cx, |v, _| v.header_columns_for_test())
+            .iter()
+            .all(|(col, ..)| *col != Col::TrackNumber),
+        "the optional column starts hidden"
+    );
+
+    change_settings(cx, |settings| settings.show_track_number = true);
+    assert!(
+        view.update(cx, |v, _| v.header_columns_for_test())
+            .iter()
+            .any(|(col, ..)| *col == Col::TrackNumber),
+        "Track # is shown when enabled"
+    );
+    click_header(&view, cx, Col::TrackNumber, Modifiers::none());
+    wait_until(cx, &view, "sorted by track number", |v| {
+        names(v)
+            == [
+                "notes.txt",
+                "track-unknown.mp3",
+                "track-1.mp3",
+                "track-2.mp3",
+                "track-10.mp3",
+            ]
+    });
+}
+
 /// #454: widening a column past the pane keeps every column reachable. The list gets a sideways
 /// scroll range (and its scrollbar), the header and the rows move together, and scrolling to the
 /// end brings the last column into view. Narrowing the column again leaves nothing to scroll.

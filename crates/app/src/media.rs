@@ -944,8 +944,9 @@ impl MediaStore {
             // seconds, and a broken file stays broken). A changed file has a new key. Not when the
             // host couldn't be asked at all: that's not the file's doing.
             let failed: Arc<parking_lot::Mutex<HashSet<ThumbKey>>> = Arc::default();
-            // One at a time: the host makes them one by one anyway.
-            Loader::new("video-thumbnail", 1, move |key: &MediaKey| {
+            // Two isolated host processes keep a slow media provider from serializing all visible
+            // video and audio thumbnails.
+            Loader::new("video-thumbnail", 2, move |key: &MediaKey| {
                 let thumb_key = key.thumb_key();
                 let thumb = if failed.lock().contains(&thumb_key) {
                     None

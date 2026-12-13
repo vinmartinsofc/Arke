@@ -1975,8 +1975,14 @@ impl Shell for FakeShell {
         let name = path
             .file_name()
             .map_or_default(|n| n.to_string_lossy().into_owned());
+        let track_number = name
+            .strip_prefix("track-")
+            .and_then(|name| name.split('.').next())
+            .and_then(|number| number.parse().ok())
+            .unwrap_or(0);
         Ok((!name.starts_with("silent")).then(|| {
             arke_core::media_info::MediaDetails::from_raw(1920, 1080, 1_870_000_000, 4_500_000)
+                .with_track_number(track_number)
         }))
     }
 

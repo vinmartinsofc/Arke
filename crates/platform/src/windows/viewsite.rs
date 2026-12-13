@@ -24,7 +24,7 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Storage::EnhancedStorage::{
     PKEY_DateCreated, PKEY_DateModified, PKEY_FileAttributes, PKEY_ItemNameDisplay,
-    PKEY_ItemTypeText, PKEY_Size,
+    PKEY_ItemTypeText, PKEY_Music_TrackNumber, PKEY_Size,
 };
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Com::{
@@ -51,6 +51,7 @@ const fn property(column: SortColumn) -> PROPERTYKEY {
         SortColumn::Created => PKEY_DateCreated,
         // Windows' neighbors query has no pixel count here: by size is the nearest order.
         SortColumn::Size | SortColumn::Dimensions => PKEY_Size,
+        SortColumn::TrackNumber => PKEY_Music_TrackNumber,
         SortColumn::Type | SortColumn::Extension => PKEY_ItemTypeText,
         SortColumn::Attributes => PKEY_FileAttributes,
     }

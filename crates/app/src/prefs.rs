@@ -25,6 +25,7 @@ static SHOW_EXTENSION: AtomicBool = AtomicBool::new(false);
 static SHOW_ATTRIBUTES: AtomicBool = AtomicBool::new(false);
 static SHOW_LINK_TARGET: AtomicBool = AtomicBool::new(false);
 static SHOW_DIMENSIONS: AtomicBool = AtomicBool::new(false);
+static SHOW_TRACK_NUMBER: AtomicBool = AtomicBool::new(false);
 static SINGLE_CLICK: AtomicBool = AtomicBool::new(false);
 static POINT_TO_SELECT: AtomicBool = AtomicBool::new(true);
 /// Dragged column widths (px, 0 = default), in [`Col`] order
@@ -77,13 +78,15 @@ pub(crate) enum Col {
     LinkTarget,
     /// A picture's width and height ("4000 × 3000"), read from its header in the background.
     Dimensions,
+    /// An audio file's track number, read from its media metadata in the background.
+    TrackNumber,
     /// The folder a search hit is in. Only search results have it: it isn't toggled or moved,
     /// but it is sized like the others.
     Location,
 }
 
 impl Col {
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 11] = [
         Self::Name,
         Self::Modified,
         Self::Created,
@@ -93,12 +96,13 @@ impl Col {
         Self::Attributes,
         Self::LinkTarget,
         Self::Dimensions,
+        Self::TrackNumber,
         Self::Location,
     ];
 
     /// The columns after Name in their default order. Size comes last, where it has always been;
     /// the newer ones sit between Type and Size.
-    pub(crate) const MOVABLE: [Self; 8] = [
+    pub(crate) const MOVABLE: [Self; 9] = [
         Self::Modified,
         Self::Created,
         Self::Type,
@@ -106,6 +110,7 @@ impl Col {
         Self::Attributes,
         Self::LinkTarget,
         Self::Dimensions,
+        Self::TrackNumber,
         Self::Size,
     ];
 
@@ -125,6 +130,7 @@ impl Col {
             Self::Attributes => "attributes",
             Self::LinkTarget => "link_target",
             Self::Dimensions => "dimensions",
+            Self::TrackNumber => "track_number",
             Self::Location => "location",
         }
     }
@@ -146,6 +152,7 @@ impl Col {
             Self::Attributes => t!("col.attributes"),
             Self::LinkTarget => t!("col.link_target"),
             Self::Dimensions => t!("col.dimensions"),
+            Self::TrackNumber => t!("col.track_number"),
             Self::Location => t!("col.location"),
         }
     }
@@ -164,6 +171,7 @@ impl Col {
             Self::Extension => S::Extension,
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
+            Self::TrackNumber => S::TrackNumber,
             Self::LinkTarget | Self::Location => return None,
         })
     }
@@ -180,6 +188,7 @@ impl Col {
             Self::Attributes => SHOW_ATTRIBUTES.load(Ordering::Relaxed),
             Self::LinkTarget => SHOW_LINK_TARGET.load(Ordering::Relaxed),
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
+            Self::TrackNumber => SHOW_TRACK_NUMBER.load(Ordering::Relaxed),
             Self::Location => false,
         }
     }
@@ -196,6 +205,7 @@ impl Col {
             Self::Attributes => settings.show_attributes,
             Self::LinkTarget => settings.show_link_target,
             Self::Dimensions => settings.show_dimensions,
+            Self::TrackNumber => settings.show_track_number,
             Self::Location => false,
         }
     }
@@ -212,6 +222,7 @@ impl Col {
             Self::Attributes => &mut settings.show_attributes,
             Self::LinkTarget => &mut settings.show_link_target,
             Self::Dimensions => &mut settings.show_dimensions,
+            Self::TrackNumber => &mut settings.show_track_number,
         })
     }
 
@@ -227,6 +238,7 @@ impl Col {
             Self::Attributes => theme::col_attributes(),
             Self::LinkTarget => theme::col_link_target(),
             Self::Dimensions => theme::col_dimensions(),
+            Self::TrackNumber => theme::col_track_number(),
             Self::Location => theme::col_location(),
         }
     }
@@ -484,6 +496,7 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
         (&SHOW_ATTRIBUTES, settings.show_attributes),
         (&SHOW_LINK_TARGET, settings.show_link_target),
         (&SHOW_DIMENSIONS, settings.show_dimensions),
+        (&SHOW_TRACK_NUMBER, settings.show_track_number),
     ] {
         changed |= slot.swap(value, Ordering::Relaxed) != value;
     }
@@ -600,6 +613,7 @@ mod tests {
                 Col::Attributes,
                 Col::LinkTarget,
                 Col::Dimensions,
+                Col::TrackNumber,
                 Col::Modified,
                 Col::Created,
             ]

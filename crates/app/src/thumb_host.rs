@@ -211,8 +211,12 @@ struct State {
     blocked_until: Option<Instant>,
 }
 
-/// The running video host and its bookkeeping.
-static STATE: OnceLock<Mutex<State>> = OnceLock::new();
+/// Independent video hosts: one slow or stuck media provider should not hold up the next
+/// thumbnail, while keeping Windows' providers out of Arke's process.
+const VIDEO_HOST_COUNT: usize = 2;
+static VIDEO_STATES: [OnceLock<Mutex<State>>; VIDEO_HOST_COUNT] =
+    [const { OnceLock::new() }; VIDEO_HOST_COUNT];
+static VIDEO_NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 /// The PDF hosts, one per PDF loader thread so PDFs render two at a time as they did in-process;
 /// separate from the video host, so a slow video never holds up PDFs and a stuck PDF never holds
 /// up videos.
@@ -223,13 +227,8 @@ static PDF_NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
 /// Windows' thumbnail for a video, fitted within `max_side`, from the host process. `Ok(None)`
 /// when the file has none (unsupported format, no codec, or decoding it hung or crashed twice).
 pub(crate) fn video_thumbnail(path: &Path, max_side: u32) -> Result<Option<Thumbnail>, HostError> {
-    // One request at a time: the lock is held until the answer is in.
-    ask(
-        &mut STATE.get_or_init(Mutex::default).lock(),
-        Kind::Video,
-        path,
-        max_side,
-    )
+    exchange_video(Kind::Video, path, max_side)
+        .map(|reply| reply.and_then(|r| r.picture).and_then(decode_picture))
 }
 
 /// First page of a PDF fitted within `max_side`, rendered in a host process: a malformed file
@@ -254,13 +253,24 @@ pub(crate) fn pdf_thumbnail(path: &Path, max_side: u32) -> Result<Option<Thumbna
 /// in the video host: a parser that hangs or crashes on the file costs only that file. `Ok(None)`
 /// when nothing is known.
 pub(crate) fn media_details(path: &Path) -> Result<Option<MediaDetails>, HostError> {
-    let reply = exchange(
-        &mut STATE.get_or_init(Mutex::default).lock(),
-        Kind::Details,
-        path,
-        0,
-    )?;
+    let reply = exchange_video(Kind::Details, path, 0)?;
     Ok(reply.and_then(|r| r.details))
+}
+
+fn exchange_video(kind: Kind, path: &Path, max_side: u32) -> Result<Option<Reply>, HostError> {
+    let first = VIDEO_NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % VIDEO_STATES.len();
+    for offset in 0..VIDEO_STATES.len() {
+        let index = (first + offset) % VIDEO_STATES.len();
+        if let Some(mut state) = VIDEO_STATES[index].get_or_init(Mutex::default).try_lock() {
+            return exchange(&mut state, kind, path, max_side);
+        }
+    }
+    exchange(
+        &mut VIDEO_STATES[first].get_or_init(Mutex::default).lock(),
+        kind,
+        path,
+        max_side,
+    )
 }
 
 /// The picture the host made for one request.
@@ -271,9 +281,11 @@ fn ask(
     max_side: u32,
 ) -> Result<Option<Thumbnail>, HostError> {
     Ok(exchange(state, kind, path, max_side)?
-        .and_then(|reply| reply.picture)
-        .and_then(|hex| arke_core::format::from_hex(&hex))
-        .and_then(|bytes| arke_core::thumb_cache::decode(&bytes)))
+        .and_then(|reply| reply.picture.and_then(decode_picture)))
+}
+
+fn decode_picture(hex: String) -> Option<Thumbnail> {
+    arke_core::format::from_hex(&hex).and_then(|bytes| arke_core::thumb_cache::decode(&bytes))
 }
 
 /// Sends one request and waits for its reply; `Ok(None)` when the host stalled on it (and was
@@ -446,8 +458,8 @@ pub(crate) mod tests {
         video_thumbnail(&PathBuf::from(format!(r"C:\clips\{name}")), 16)
     }
 
-    fn host_pid() -> Option<u32> {
-        STATE
+    fn host_pid(index: usize) -> Option<u32> {
+        VIDEO_STATES[index]
             .get()
             .and_then(|s| s.lock().host.as_ref().map(|h| h.child.id()))
     }
@@ -468,15 +480,16 @@ pub(crate) mod tests {
     fn a_hung_decoder_is_ended_and_the_next_file_still_works() {
         let _serial = SERIAL.lock();
         assert!(ask_for("trip.mp4").unwrap().is_some());
-        let first = host_pid().expect("a host");
+        let index = VIDEO_NEXT.load(std::sync::atomic::Ordering::Relaxed) % VIDEO_STATES.len();
+        let first = host_pid(index).expect("a host");
         let started = Instant::now();
         assert!(ask_for("hang.mp4").unwrap().is_none());
         assert!(started.elapsed() >= TIMEOUT, "waited for the timeout");
         assert!(started.elapsed() < TIMEOUT * 3, "no second try of a hang");
-        assert!(host_pid().is_none(), "the stuck host was ended");
+        assert!(host_pid(index).is_none(), "the stuck host was ended");
         assert!(!crate::platform::sys::process_alive(first), "and is gone");
         assert!(ask_for("holiday.mkv").unwrap().is_some());
-        assert_ne!(host_pid(), Some(first));
+        assert_ne!(host_pid(index), Some(first));
     }
 
     /// PDFs have their own host: a hung PDF is ended after the timeout and videos are unaffected.
@@ -523,7 +536,11 @@ pub(crate) mod tests {
     fn an_idle_host_exits_and_comes_back() {
         let _serial = SERIAL.lock();
         assert!(ask_for("trip.mp4").unwrap().is_some());
-        let first = host_pid().expect("a host");
+        let index = VIDEO_NEXT
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .wrapping_sub(1)
+            % VIDEO_STATES.len();
+        let first = host_pid(index).expect("a host");
         let deadline = Instant::now() + Duration::from_secs(10);
         while crate::platform::sys::process_alive(first) {
             assert!(Instant::now() < deadline, "the idle host didn't exit");
@@ -538,20 +555,25 @@ pub(crate) mod tests {
     fn a_host_that_cant_start_is_not_retried_at_once() {
         use std::sync::atomic::Ordering;
         let _serial = SERIAL.lock();
-        if let Some(state) = STATE.get() {
-            state.lock().host = None;
+        for state in VIDEO_STATES.iter().filter_map(OnceLock::get) {
+            let mut state = state.lock();
+            state.host = None;
+            state.blocked_until = None;
         }
+        VIDEO_NEXT.store(0, Ordering::Relaxed);
         BLOCK_SPAWN.store(true, Ordering::Relaxed);
         assert!(matches!(
             ask_for("trip.mp4"),
             Err(HostError::Unavailable(_))
         ));
         BLOCK_SPAWN.store(false, Ordering::Relaxed);
+        VIDEO_NEXT.store(0, Ordering::Relaxed);
         assert!(
             matches!(ask_for("trip.mp4"), Err(HostError::Unavailable(_))),
             "not retried right away"
         );
         std::thread::sleep(SPAWN_COOLDOWN + Duration::from_millis(50));
+        VIDEO_NEXT.store(0, Ordering::Relaxed);
         assert!(
             ask_for("trip.mp4").unwrap().is_some(),
             "retried after the cooldown"
@@ -564,13 +586,15 @@ pub(crate) mod tests {
         let _serial = SERIAL.lock();
         assert!(ask_for("trip.mp4").unwrap().is_some());
         // The host stays alive (these tests run one at a time), so its handle stays valid.
-        let inside = STATE
-            .get()
-            .expect("a host was started")
-            .lock()
-            .host
-            .as_ref()
-            .map(|h| crate::platform::sys::in_helper_job(&h.child))
+        let inside = VIDEO_STATES
+            .iter()
+            .filter_map(OnceLock::get)
+            .find_map(|s| {
+                s.lock()
+                    .host
+                    .as_ref()
+                    .map(|h| crate::platform::sys::in_helper_job(&h.child))
+            })
             .expect("a host");
         assert!(inside);
     }
