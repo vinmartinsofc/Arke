@@ -623,6 +623,8 @@ impl Explorer {
             },
             Col::Dimensions => text_w(&self.dimensions_text(entry), theme::fs_12()),
             Col::TrackNumber => text_w(&self.track_number_text(entry), theme::fs_12()),
+            Col::Title | Col::Artist | Col::Album | Col::Genre | Col::Year =>
+                text_w(&self.music_text(entry, col), theme::fs_12()),
             // Only search results have it.
             Col::Location => px(0.),
         }
@@ -702,6 +704,8 @@ impl Explorer {
                 Col::LinkTarget => self.link_target_cell(entry),
                 Col::Dimensions => text_cell(col, self.dimensions_text(entry)),
                 Col::TrackNumber => text_cell(col, self.track_number_text(entry)),
+                Col::Title | Col::Artist | Col::Album | Col::Genre | Col::Year =>
+                    text_cell(col, self.music_text(entry, col)),
                 // Never listed after Name (Location only exists in search results).
                 Col::Name | Col::Location => div().into_any_element(),
             })

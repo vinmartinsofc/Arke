@@ -1,4 +1,4 @@
-//! Audio track numbers in the Details column and a sort by Track #.
+//! Audio metadata in the Details columns and a sort by Track #.
 //!
 //! The Windows property handler is read in the thumbnail host on a background thread. The visible
 //! rows are read first; sorting waits for every audio file in the folder so rows don't jump while
@@ -21,19 +21,19 @@ const READ_AHEAD_ROWS: usize = 12;
 const FIRST_SCREEN_ROWS: usize = 60;
 const BATCH: usize = 24;
 
-pub(crate) type Found = Vec<(Arc<str>, Option<SystemTime>, u64, Option<u32>)>;
+pub(crate) type Found = Vec<(Arc<str>, Option<SystemTime>, u64, Option<arke_core::media_info::MediaDetails>)>;
 type File = (Arc<str>, Option<SystemTime>, u64);
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 struct Known {
-    track: Option<u32>,
+    details: Option<arke_core::media_info::MediaDetails>,
     modified: Option<SystemTime>,
     bytes: u64,
 }
 
 impl Known {
-    fn fits(self, entry: &Entry) -> bool {
-        self.modified == entry.modified && self.bytes == entry.size
+    fn fits(&self, entry: &Entry) -> bool {
+        self.modified == entry.modified         && self.bytes == entry.size
     }
 }
 
@@ -81,9 +81,49 @@ impl TrackNumbers {
     fn of(&self, entry: &Entry) -> Option<u32> {
         self.known
             .get(&entry.name)
-            .copied()
             .filter(|known| known.fits(entry))
-            .and_then(|known| known.track)
+            .and_then(|known| known.details.as_ref())
+            .and_then(|details| details.track_number)
+    }
+
+    pub(super) fn title(&self, entry: &Entry) -> Option<&str> {
+        self.known
+            .get(&entry.name)
+            .filter(|known| known.fits(entry))
+            .and_then(|known| known.details.as_ref())
+            .and_then(|details| details.music.title.as_deref())
+    }
+
+    pub(super) fn artist(&self, entry: &Entry) -> Option<&str> {
+        self.known
+            .get(&entry.name)
+            .filter(|known| known.fits(entry))
+            .and_then(|known| known.details.as_ref())
+            .and_then(|details| details.music.artist.as_deref())
+    }
+
+    pub(super) fn album(&self, entry: &Entry) -> Option<&str> {
+        self.known
+            .get(&entry.name)
+            .filter(|known| known.fits(entry))
+            .and_then(|known| known.details.as_ref())
+            .and_then(|details| details.music.album.as_deref())
+    }
+
+    pub(super) fn genre(&self, entry: &Entry) -> Option<&str> {
+        self.known
+            .get(&entry.name)
+            .filter(|known| known.fits(entry))
+            .and_then(|known| known.details.as_ref())
+            .and_then(|details| details.music.genre.as_deref())
+    }
+
+    pub(super) fn year(&self, entry: &Entry) -> Option<&str> {
+        self.known
+            .get(&entry.name)
+            .filter(|known| known.fits(entry))
+            .and_then(|known| known.details.as_ref())
+            .and_then(|details| details.music.year.as_deref())
     }
 
     fn has_read(&self, entry: &Entry) -> bool {
@@ -103,7 +143,11 @@ impl TrackNumbers {
     pub(super) fn numbers(&self) -> HashMap<Arc<str>, u32> {
         self.known
             .iter()
-            .filter_map(|(name, known)| known.track.map(|track| (Arc::clone(name), track)))
+            .filter_map(|(name, known)| {
+                known.details.as_ref()
+                    .and_then(|details| details.track_number)
+                    .map(|track| (Arc::clone(name), track))
+            })
             .collect()
     }
 
@@ -126,9 +170,35 @@ impl Explorer {
             .map_or_else(|| SharedString::from(""), |n| n.to_string().into())
     }
 
+    pub(super) fn music_text(
+        &self,
+        entry: &Entry,
+        col: Col,
+    ) -> SharedString {
+        let text = match col {
+            Col::Title => self.track_numbers.title(entry),
+            Col::Artist => self.track_numbers.artist(entry),
+            Col::Album => self.track_numbers.album(entry),
+            Col::Genre => self.track_numbers.genre(entry),
+            Col::Year => self.track_numbers.year(entry),
+            _ => None,
+        };
+        text.map_or_else(|| SharedString::from(""), SharedString::from)
+    }
+
     pub(super) fn sync_track_numbers(&mut self, cx: &mut Context<Self>) {
         let sorting = self.sort.uses(SortColumn::TrackNumber);
-        let shown = Col::TrackNumber.shown() && self.view_mode == ViewMode::Details;
+        let shown = self.view_mode == ViewMode::Details
+            && [
+                Col::TrackNumber,
+                Col::Title,
+                Col::Artist,
+                Col::Album,
+                Col::Genre,
+                Col::Year,
+            ]
+            .into_iter()
+            .any(Col::shown);
         if self.search.mode || !(sorting || shown) {
             self.track_numbers.stop();
             return;
@@ -208,7 +278,7 @@ impl Explorer {
             self.track_numbers.known.insert(
                 name,
                 Known {
-                    track,
+                    details: track,
                     modified,
                     bytes,
                 },
@@ -245,7 +315,7 @@ fn read_all(
                 Arc::clone(name),
                 *modified,
                 *bytes,
-                details.and_then(|m| m.track_number),
+                details,
             ));
         }
         if !send(found) {

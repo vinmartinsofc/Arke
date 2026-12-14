@@ -634,12 +634,37 @@ fn track_number_column_reads_and_sorts_audio_metadata(cx: &mut TestAppContext) {
         "the optional column starts hidden"
     );
 
-    change_settings(cx, |settings| settings.show_track_number = true);
+    change_settings(cx, |settings| {
+        settings.show_track_number = true;
+        settings.show_title = true;
+        settings.show_artist = true;
+        settings.show_album = true;
+        settings.show_genre = true;
+        settings.show_year = true;
+    });
     assert!(
         view.update(cx, |v, _| v.header_columns_for_test())
             .iter()
             .any(|(col, ..)| *col == Col::TrackNumber),
         "Track # is shown when enabled"
+    );
+    assert!(
+        view.update(cx, |v, _| v.header_columns_for_test())
+            .iter()
+            .map(|(col, ..)| *col)
+            .collect::<std::collections::HashSet<_>>()
+            .is_superset(
+                &[
+                    Col::Title,
+                    Col::Artist,
+                    Col::Album,
+                    Col::Genre,
+                    Col::Year,
+                ]
+                .into_iter()
+                .collect()
+            ),
+        "music metadata columns are shown when enabled"
     );
     click_header(&view, cx, Col::TrackNumber, Modifiers::none());
     wait_until(cx, &view, "sorted by track number", |v| {

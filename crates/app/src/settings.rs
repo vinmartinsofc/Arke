@@ -689,6 +689,11 @@ pub(crate) struct ColumnWidths {
     pub(crate) link_target: Option<u16>,
     pub(crate) dimensions: Option<u16>,
     pub(crate) track_number: Option<u16>,
+    pub(crate) title: Option<u16>,
+    pub(crate) artist: Option<u16>,
+    pub(crate) album: Option<u16>,
+    pub(crate) genre: Option<u16>,
+    pub(crate) year: Option<u16>,
     pub(crate) location: Option<u16>,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
@@ -710,6 +715,11 @@ impl ColumnWidths {
             Col::LinkTarget => self.link_target,
             Col::Dimensions => self.dimensions,
             Col::TrackNumber => self.track_number,
+            Col::Title => self.title,
+            Col::Artist => self.artist,
+            Col::Album => self.album,
+            Col::Genre => self.genre,
+            Col::Year => self.year,
             Col::Location => self.location,
         }
     }
@@ -727,6 +737,11 @@ impl ColumnWidths {
             Col::LinkTarget => &mut self.link_target,
             Col::Dimensions => &mut self.dimensions,
             Col::TrackNumber => &mut self.track_number,
+            Col::Title => &mut self.title,
+            Col::Artist => &mut self.artist,
+            Col::Album => &mut self.album,
+            Col::Genre => &mut self.genre,
+            Col::Year => &mut self.year,
             Col::Location => &mut self.location,
         };
         *slot = width;
@@ -1083,6 +1098,11 @@ pub(crate) struct Settings {
     pub(crate) show_link_target: bool,
     pub(crate) show_dimensions: bool,
     pub(crate) show_track_number: bool,
+    pub(crate) show_title: bool,
+    pub(crate) show_artist: bool,
+    pub(crate) show_album: bool,
+    pub(crate) show_genre: bool,
+    pub(crate) show_year: bool,
     /// Details columns after Name, left to right, as dragged in the header (`prefs::Col` keys).
     /// Unknown keys are ignored and missing columns keep their default place, so files from
     /// other versions still load.
@@ -1296,6 +1316,11 @@ impl Default for Settings {
             show_link_target: false,
             show_dimensions: false,
             show_track_number: false,
+            show_title: false,
+            show_artist: false,
+            show_album: false,
+            show_genre: false,
+            show_year: false,
             column_order: Vec::new(),
             decimal_sizes: false,
             tray_icon: true,

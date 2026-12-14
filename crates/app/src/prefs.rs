@@ -26,6 +26,11 @@ static SHOW_ATTRIBUTES: AtomicBool = AtomicBool::new(false);
 static SHOW_LINK_TARGET: AtomicBool = AtomicBool::new(false);
 static SHOW_DIMENSIONS: AtomicBool = AtomicBool::new(false);
 static SHOW_TRACK_NUMBER: AtomicBool = AtomicBool::new(false);
+static SHOW_TITLE: AtomicBool = AtomicBool::new(false);
+static SHOW_ARTIST: AtomicBool = AtomicBool::new(false);
+static SHOW_ALBUM: AtomicBool = AtomicBool::new(false);
+static SHOW_GENRE: AtomicBool = AtomicBool::new(false);
+static SHOW_YEAR: AtomicBool = AtomicBool::new(false);
 static SINGLE_CLICK: AtomicBool = AtomicBool::new(false);
 static POINT_TO_SELECT: AtomicBool = AtomicBool::new(true);
 /// Dragged column widths (px, 0 = default), in [`Col`] order
@@ -80,13 +85,23 @@ pub(crate) enum Col {
     Dimensions,
     /// An audio file's track number, read from its media metadata in the background.
     TrackNumber,
+    /// An audio file's title, read from its media metadata in the background.
+    Title,
+    /// An audio file's performing artist.
+    Artist,
+    /// An audio file's album.
+    Album,
+    /// An audio file's genre.
+    Genre,
+    /// An audio file's release year.
+    Year,
     /// The folder a search hit is in. Only search results have it: it isn't toggled or moved,
     /// but it is sized like the others.
     Location,
 }
 
 impl Col {
-    pub(crate) const ALL: [Self; 11] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::Name,
         Self::Modified,
         Self::Created,
@@ -97,12 +112,17 @@ impl Col {
         Self::LinkTarget,
         Self::Dimensions,
         Self::TrackNumber,
+        Self::Title,
+        Self::Artist,
+        Self::Album,
+        Self::Genre,
+        Self::Year,
         Self::Location,
     ];
 
     /// The columns after Name in their default order. Size comes last, where it has always been;
     /// the newer ones sit between Type and Size.
-    pub(crate) const MOVABLE: [Self; 9] = [
+    pub(crate) const MOVABLE: [Self; 14] = [
         Self::Modified,
         Self::Created,
         Self::Type,
@@ -111,6 +131,11 @@ impl Col {
         Self::LinkTarget,
         Self::Dimensions,
         Self::TrackNumber,
+        Self::Title,
+        Self::Artist,
+        Self::Album,
+        Self::Genre,
+        Self::Year,
         Self::Size,
     ];
 
@@ -131,6 +156,11 @@ impl Col {
             Self::LinkTarget => "link_target",
             Self::Dimensions => "dimensions",
             Self::TrackNumber => "track_number",
+            Self::Title => "title",
+            Self::Artist => "artist",
+            Self::Album => "album",
+            Self::Genre => "genre",
+            Self::Year => "year",
             Self::Location => "location",
         }
     }
@@ -153,6 +183,11 @@ impl Col {
             Self::LinkTarget => t!("col.link_target"),
             Self::Dimensions => t!("col.dimensions"),
             Self::TrackNumber => t!("col.track_number"),
+            Self::Title => t!("preview.title"),
+            Self::Artist => t!("preview.artist"),
+            Self::Album => t!("preview.album"),
+            Self::Genre => t!("preview.genre"),
+            Self::Year => t!("preview.year"),
             Self::Location => t!("col.location"),
         }
     }
@@ -172,6 +207,7 @@ impl Col {
             Self::Attributes => S::Attributes,
             Self::Dimensions => S::Dimensions,
             Self::TrackNumber => S::TrackNumber,
+            Self::Title | Self::Artist | Self::Album | Self::Genre | Self::Year => return None,
             Self::LinkTarget | Self::Location => return None,
         })
     }
@@ -189,6 +225,11 @@ impl Col {
             Self::LinkTarget => SHOW_LINK_TARGET.load(Ordering::Relaxed),
             Self::Dimensions => SHOW_DIMENSIONS.load(Ordering::Relaxed),
             Self::TrackNumber => SHOW_TRACK_NUMBER.load(Ordering::Relaxed),
+            Self::Title => SHOW_TITLE.load(Ordering::Relaxed),
+            Self::Artist => SHOW_ARTIST.load(Ordering::Relaxed),
+            Self::Album => SHOW_ALBUM.load(Ordering::Relaxed),
+            Self::Genre => SHOW_GENRE.load(Ordering::Relaxed),
+            Self::Year => SHOW_YEAR.load(Ordering::Relaxed),
             Self::Location => false,
         }
     }
@@ -206,6 +247,11 @@ impl Col {
             Self::LinkTarget => settings.show_link_target,
             Self::Dimensions => settings.show_dimensions,
             Self::TrackNumber => settings.show_track_number,
+            Self::Title => settings.show_title,
+            Self::Artist => settings.show_artist,
+            Self::Album => settings.show_album,
+            Self::Genre => settings.show_genre,
+            Self::Year => settings.show_year,
             Self::Location => false,
         }
     }
@@ -223,6 +269,11 @@ impl Col {
             Self::LinkTarget => &mut settings.show_link_target,
             Self::Dimensions => &mut settings.show_dimensions,
             Self::TrackNumber => &mut settings.show_track_number,
+            Self::Title => &mut settings.show_title,
+            Self::Artist => &mut settings.show_artist,
+            Self::Album => &mut settings.show_album,
+            Self::Genre => &mut settings.show_genre,
+            Self::Year => &mut settings.show_year,
         })
     }
 
@@ -239,6 +290,11 @@ impl Col {
             Self::LinkTarget => theme::col_link_target(),
             Self::Dimensions => theme::col_dimensions(),
             Self::TrackNumber => theme::col_track_number(),
+            Self::Title => px(180.),
+            Self::Artist => px(180.),
+            Self::Album => px(180.),
+            Self::Genre => px(120.),
+            Self::Year => px(72.),
             Self::Location => theme::col_location(),
         }
     }
@@ -497,6 +553,11 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
         (&SHOW_LINK_TARGET, settings.show_link_target),
         (&SHOW_DIMENSIONS, settings.show_dimensions),
         (&SHOW_TRACK_NUMBER, settings.show_track_number),
+        (&SHOW_TITLE, settings.show_title),
+        (&SHOW_ARTIST, settings.show_artist),
+        (&SHOW_ALBUM, settings.show_album),
+        (&SHOW_GENRE, settings.show_genre),
+        (&SHOW_YEAR, settings.show_year),
     ] {
         changed |= slot.swap(value, Ordering::Relaxed) != value;
     }
@@ -614,6 +675,11 @@ mod tests {
                 Col::LinkTarget,
                 Col::Dimensions,
                 Col::TrackNumber,
+                Col::Title,
+                Col::Artist,
+                Col::Album,
+                Col::Genre,
+                Col::Year,
                 Col::Modified,
                 Col::Created,
             ]
