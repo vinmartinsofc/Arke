@@ -695,6 +695,24 @@ impl PreviewPane {
         }
         // A video's or audio file's own details (#574), as File Explorer has them.
         if let Some(media) = self.media_shown() {
+            if arke_core::filetype::file_kind(&preview.entry)
+                == arke_core::filetype::FileKind::Audio
+            {
+                for (key, value) in [
+                    ("preview.title", media.music.title.as_deref()),
+                    ("preview.artist", media.music.artist.as_deref()),
+                    ("preview.album", media.music.album.as_deref()),
+                    ("preview.genre", media.music.genre.as_deref()),
+                    ("preview.year", media.music.year.as_deref()),
+                ] {
+                    if let Some(value) = value {
+                        rows.push((t!(key).to_string(), value.to_owned()));
+                    }
+                }
+                if let Some(track_number) = media.track_number {
+                    rows.push((t!("col.track_number").to_string(), track_number.to_string()));
+                }
+            }
             if let Some((width, height)) = media.resolution() {
                 rows.push((
                     t!("preview.dimensions").to_string(),
@@ -1665,6 +1683,12 @@ pub(super) fn detail_icon(key: &str) -> Option<crate::assets::Icon> {
         ("preview.dimensions", Icon::Dimensions),
         ("preview.duration", Icon::History),
         ("preview.bitrate", Icon::Bolt),
+        ("preview.title", Icon::FtAudio),
+        ("preview.artist", Icon::KfUser),
+        ("preview.album", Icon::FtDisk),
+        ("preview.genre", Icon::Globe),
+        ("preview.year", Icon::Calendar),
+        ("col.track_number", Icon::Sort),
         ("preview.taken", Icon::Image),
         ("preview.camera", Icon::Camera),
         ("preview.lens", Icon::Lens),

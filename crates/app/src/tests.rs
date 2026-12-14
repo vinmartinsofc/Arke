@@ -1980,10 +1980,25 @@ impl Shell for FakeShell {
             .and_then(|name| name.split('.').next())
             .and_then(|number| number.parse().ok())
             .unwrap_or(0);
-        Ok((!name.starts_with("silent")).then(|| {
+        let is_song = name.ends_with(".mp3");
+        let details = if is_song {
+            arke_core::media_info::MediaDetails::from_raw(0, 0, 1_870_000_000, 320_000)
+        } else {
             arke_core::media_info::MediaDetails::from_raw(1920, 1080, 1_870_000_000, 4_500_000)
-                .with_track_number(track_number)
-        }))
+        }
+        .with_track_number(track_number)
+        .with_music_metadata(if is_song {
+            arke_core::media_info::MusicMetadata {
+                title: Some("Test song".into()),
+                artist: Some("Test artist".into()),
+                album: Some("Test album".into()),
+                genre: Some("Test genre".into()),
+                year: Some("2024".into()),
+            }
+        } else {
+            arke_core::media_info::MusicMetadata::default()
+        });
+        Ok((!name.starts_with("silent")).then_some(details))
     }
 
     fn open_video(&self, path: &Path, _max: (u32, u32)) -> Option<crate::video_host::VideoSession> {

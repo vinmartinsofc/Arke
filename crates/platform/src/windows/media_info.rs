@@ -1,5 +1,5 @@
 //! A video's or audio file's details (#574) from the Windows property system, as File Explorer's
-//! Details pane shows them: frame size, length and bitrate.
+//! Details pane shows them: frame size, length, bitrate and music tags.
 //!
 //! The property system loads the property handler registered for the file type, which may be a
 //! third party's, and media parsers can hang or crash on a damaged file: Arke calls this only in
@@ -7,15 +7,17 @@
 
 use std::path::Path;
 
-use arke_core::media_info::MediaDetails;
+use arke_core::media_info::{MediaDetails, MusicMetadata};
 use arke_core::wide;
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Storage::EnhancedStorage::{
-    PKEY_Audio_EncodingBitrate, PKEY_Media_Duration, PKEY_Music_TrackNumber,
+    PKEY_Audio_EncodingBitrate, PKEY_Media_DateEncoded, PKEY_Media_Duration, PKEY_Music_AlbumTitle,
+    PKEY_Music_Artist, PKEY_Music_Genre, PKEY_Music_TrackNumber, PKEY_Title,
     PKEY_Video_EncodingBitrate, PKEY_Video_FrameHeight, PKEY_Video_FrameWidth,
     PKEY_Video_TotalBitrate,
 };
-use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
+use windows::Win32::System::Com::CoTaskMemFree;
+use windows::Win32::System::Com::StructuredStorage::{PROPVARIANT, PropVariantToStringAlloc};
 use windows::Win32::UI::Shell::PropertiesSystem::{
     GPS_DEFAULT, IPropertyStore, SHGetPropertyStoreFromParsingName,
 };
@@ -40,6 +42,7 @@ pub fn media_details(path: &Path) -> Option<MediaDetails> {
             .and_then(|value| u32::try_from(&value).ok())
             .unwrap_or(0)
     };
+    let text = |key| read(key).and_then(|value| property_text(&value));
     let duration = read(PKEY_Media_Duration)
         .and_then(|value| u64::try_from(&value).ok())
         .unwrap_or(0);
@@ -59,8 +62,35 @@ pub fn media_details(path: &Path) -> Option<MediaDetails> {
         duration,
         bitrate,
     )
-    .with_track_number(small(PKEY_Music_TrackNumber));
+    .with_track_number(small(PKEY_Music_TrackNumber))
+    .with_music_metadata(MusicMetadata {
+        title: text(PKEY_Title),
+        artist: text(PKEY_Music_Artist),
+        album: text(PKEY_Music_AlbumTitle),
+        genre: text(PKEY_Music_Genre),
+        year: year(text(PKEY_Media_DateEncoded)),
+    });
     (!details.is_empty()).then_some(details)
+}
+
+fn property_text(value: &PROPVARIANT) -> Option<String> {
+    // SAFETY: `value` is alive and was returned by the property store.
+    let allocated = unsafe { PropVariantToStringAlloc(&raw const *value) }.ok()?;
+    // SAFETY: the property system allocated a valid, NUL-terminated UTF-16 string.
+    let text = unsafe { allocated.to_string() }.ok();
+    // SAFETY: PropVariantToStringAlloc uses the COM task allocator.
+    unsafe { CoTaskMemFree(Some(allocated.0.cast_const().cast())) };
+    text.map(|text| text.trim().to_owned())
+        .filter(|text| !text.is_empty())
+}
+
+fn year(date: Option<String>) -> Option<String> {
+    let date = date?;
+    let digits = date
+        .split(|c: char| !c.is_ascii_digit())
+        .find(|digits| digits.len() >= 4)?;
+    let year = digits.get(..4)?.parse::<u32>().ok()?;
+    (year > 0).then(|| year.to_string())
 }
 
 #[cfg(test)]
@@ -89,5 +119,13 @@ mod tests {
         let details = media_details(&wav).expect("details of a WAV");
         assert!(details.duration_ms.is_some_and(|ms| ms > 0), "{details:?}");
         assert_eq!(details.resolution(), None);
+    }
+
+    #[test]
+    fn year_comes_from_media_date() {
+        assert_eq!(year(Some("2024".into())).as_deref(), Some("2024"));
+        assert_eq!(year(Some("2024-06-17".into())).as_deref(), Some("2024"));
+        assert_eq!(year(Some("06/17/2024".into())).as_deref(), Some("2024"));
+        assert_eq!(year(Some("not a date".into())), None);
     }
 }

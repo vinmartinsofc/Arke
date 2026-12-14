@@ -1,11 +1,37 @@
 //! What the system knows about a video or audio file (#574): its picture size, length and
-//! bitrate, as File Explorer's Details show them. Read by the platform (Windows: the property
-//! system, in the thumbnail host process) and shown in the preview's details.
+//! bitrate, plus audio tags. Read by the platform (Windows: the property system, in the thumbnail
+//! host process) and shown in the preview's details.
 
 use serde::{Deserialize, Serialize};
 
+/// The music tags the system knows about for an audio file.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct MusicMetadata {
+    /// Track title.
+    pub title: Option<String>,
+    /// Performing artist.
+    pub artist: Option<String>,
+    /// Album title.
+    pub album: Option<String>,
+    /// Music genre.
+    pub genre: Option<String>,
+    /// Release year.
+    pub year: Option<String>,
+}
+
+impl MusicMetadata {
+    /// Whether the system found none of the supported music tags.
+    pub fn is_empty(&self) -> bool {
+        self.title.is_none()
+            && self.artist.is_none()
+            && self.album.is_none()
+            && self.genre.is_none()
+            && self.year.is_none()
+    }
+}
+
 /// A video's or audio file's details; each one `None` when the system doesn't know it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MediaDetails {
     /// Picture width in pixels (videos).
     pub width: Option<u32>,
@@ -18,6 +44,9 @@ pub struct MediaDetails {
     /// Track number in an audio file's metadata.
     #[serde(default)]
     pub track_number: Option<u32>,
+    /// Music tags in an audio file.
+    #[serde(default)]
+    pub music: MusicMetadata,
 }
 
 impl MediaDetails {
@@ -31,6 +60,7 @@ impl MediaDetails {
             duration_ms: (duration_100ns > 0).then_some(duration_100ns / 10_000),
             bitrate: known(bitrate),
             track_number: None,
+            music: MusicMetadata::default(),
         }
     }
 
@@ -45,13 +75,21 @@ impl MediaDetails {
         self
     }
 
+    /// Adds the music tags read from an audio file.
+    #[must_use]
+    pub fn with_music_metadata(mut self, music: MusicMetadata) -> Self {
+        self.music = music;
+        self
+    }
+
     /// Nothing is known.
-    pub const fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.width.is_none()
             && self.height.is_none()
             && self.duration_ms.is_none()
             && self.bitrate.is_none()
             && self.track_number.is_none()
+            && self.music.is_empty()
     }
 
     /// Width and height, when both are known.
@@ -127,5 +165,14 @@ mod tests {
             MediaDetails::default().with_track_number(7).track_number,
             Some(7)
         );
+    }
+
+    #[test]
+    fn music_tags_count_as_known_details() {
+        let details = MediaDetails::default().with_music_metadata(MusicMetadata {
+            title: Some("Test song".into()),
+            ..MusicMetadata::default()
+        });
+        assert!(!details.is_empty());
     }
 }

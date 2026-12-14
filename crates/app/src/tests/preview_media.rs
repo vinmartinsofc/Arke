@@ -496,7 +496,7 @@ fn videos_and_songs_list_their_media_details(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
     fs.insert_dir(
         r"C:\media574",
-        vec![file("silent.mp3", 100), file("trip.mp4", 100)],
+        vec![file("track-7.mp3", 100), file("trip.mp4", 100)],
     );
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\media574");
@@ -505,25 +505,42 @@ fn videos_and_songs_list_their_media_details(cx: &mut TestAppContext) {
     let label = |key: &str| t!(key).to_string();
 
     cx.simulate_keystrokes("down");
-    wait_until_app(cx, &view, "the song's cover", |v, cx| {
-        image_size(v, cx).is_some()
+    let artist = label("preview.artist");
+    wait_screen(cx, "the song's metadata", |cx| {
+        super::preview_info::info_rows(cx)
+            .iter()
+            .any(|(l, _)| *l == artist)
     });
     let rows = super::preview_info::info_rows(cx);
     assert!(
-        rows.iter().all(|(l, _)| *l != label("preview.dimensions")
-            && *l != label("preview.duration")
-            && *l != label("preview.bitrate")),
+        rows.iter().all(|(l, _)| *l != label("preview.dimensions")),
         "{rows:?}"
     );
+    let music_value = |key: &str| {
+        rows.iter()
+            .find(|(l, _)| *l == label(key))
+            .map(|(_, v)| v.clone())
+    };
+    assert_eq!(music_value("preview.title").as_deref(), Some("Test song"));
+    assert_eq!(
+        music_value("preview.artist").as_deref(),
+        Some("Test artist")
+    );
+    assert_eq!(music_value("preview.album").as_deref(), Some("Test album"));
+    assert_eq!(music_value("preview.genre").as_deref(), Some("Test genre"));
+    assert_eq!(music_value("preview.year").as_deref(), Some("2024"));
+    assert_eq!(music_value("col.track_number").as_deref(), Some("7"));
+    assert_eq!(music_value("preview.duration").as_deref(), Some("3:07"));
+    assert_eq!(music_value("preview.bitrate").as_deref(), Some("320 kbps"));
 
     cx.simulate_keystrokes("down");
-    let duration = label("preview.duration");
-    let has_duration = |cx: &mut VisualTestContext| {
+    let dimensions = label("preview.dimensions");
+    let has_video_details = |cx: &mut VisualTestContext| {
         super::preview_info::info_rows(cx)
             .iter()
-            .any(|(l, _)| *l == duration)
+            .any(|(l, _)| *l == dimensions)
     };
-    wait_screen(cx, "the video's details", has_duration);
+    wait_screen(cx, "the video's details", has_video_details);
     let rows = super::preview_info::info_rows(cx);
     let value = |key: &str| {
         rows.iter()
@@ -534,11 +551,15 @@ fn videos_and_songs_list_their_media_details(cx: &mut TestAppContext) {
     assert_eq!(value("preview.duration").as_deref(), Some("3:07"));
     assert_eq!(value("preview.bitrate").as_deref(), Some("4,500 kbps"));
 
-    // Back to the song and to the video again: its details come from the cache.
+    // Back to the song and to the video again: their details come from the cache.
     cx.simulate_keystrokes("up");
-    wait_screen(cx, "the song again", |cx| !has_duration(cx));
+    wait_screen(cx, "the song again", |cx| {
+        super::preview_info::info_rows(cx)
+            .iter()
+            .any(|(l, _)| *l == artist)
+    });
     cx.simulate_keystrokes("down");
-    wait_screen(cx, "the video's details again", has_duration);
+    wait_screen(cx, "the video's details again", has_video_details);
     let reads = shell.detail_reads.lock().clone();
     assert_eq!(
         reads.iter().filter(|p| p.ends_with("trip.mp4")).count(),

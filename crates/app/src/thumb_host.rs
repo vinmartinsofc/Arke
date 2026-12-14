@@ -249,9 +249,9 @@ pub(crate) fn pdf_thumbnail(path: &Path, max_side: u32) -> Result<Option<Thumbna
     )
 }
 
-/// A video's or audio file's details (frame size, length, bitrate) from the property system, read
-/// in the video host: a parser that hangs or crashes on the file costs only that file. `Ok(None)`
-/// when nothing is known.
+/// A video's or audio file's details (frame size, length, bitrate, music tags) from the property
+/// system, read in the video host: a parser that hangs or crashes on the file costs only that file.
+/// `Ok(None)` when nothing is known.
 pub(crate) fn media_details(path: &Path) -> Result<Option<MediaDetails>, HostError> {
     let reply = exchange_video(Kind::Details, path, 0)?;
     Ok(reply.and_then(|r| r.details))

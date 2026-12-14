@@ -496,7 +496,7 @@ pub(super) fn media_details_of(
         return None;
     }
     let key = (path.to_path_buf(), entry.modified, entry.size);
-    let cached = MEDIA_DETAILS.lock().get(&key).copied();
+    let cached = MEDIA_DETAILS.lock().get(&key).cloned();
     if let Some(known) = cached {
         return known;
     }
@@ -506,7 +506,7 @@ pub(super) fn media_details_of(
     if known.len() >= MEDIA_DETAILS_MAX {
         known.clear();
     }
-    known.insert(key, read);
+    known.insert(key, read.clone());
     drop(known);
     read
 }

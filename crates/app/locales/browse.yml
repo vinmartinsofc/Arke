@@ -3106,6 +3106,61 @@ preview.bitrate:
   ru: "Скорость потока"
   fr: "Débit"
   ko: "비트 전송률"
+preview.title:
+  en: Title
+  zh-TW: 標題
+  zh-CN: 标题
+  de: Titel
+  es: Título
+  pt-BR: Título
+  ja: タイトル
+  ru: "Название"
+  fr: "Titre"
+  ko: 제목
+preview.artist:
+  en: Artist
+  zh-TW: 藝人
+  zh-CN: 艺术家
+  de: Künstler
+  es: Artista
+  pt-BR: Artista
+  ja: アーティスト
+  ru: "Исполнитель"
+  fr: "Artiste"
+  ko: 아티스트
+preview.album:
+  en: Album
+  zh-TW: 專輯
+  zh-CN: 专辑
+  de: Album
+  es: Álbum
+  pt-BR: Álbum
+  ja: アルバム
+  ru: "Альбом"
+  fr: "Album"
+  ko: 앨범
+preview.genre:
+  en: Genre
+  zh-TW: 類型
+  zh-CN: 流派
+  de: Genre
+  es: Género
+  pt-BR: Gênero
+  ja: ジャンル
+  ru: "Жанр"
+  fr: "Genre"
+  ko: 장르
+preview.year:
+  en: Year
+  zh-TW: 年份
+  zh-CN: 年份
+  de: Jahr
+  es: Año
+  pt-BR: Ano
+  ja: 年
+  ru: "Год"
+  fr: "Année"
+  ko: 연도
 preview.nothing_selected:
   en: Select an item to preview it
   zh-TW: "選取要預覽的項目"
